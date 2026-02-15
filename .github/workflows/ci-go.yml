@@ -1,0 +1,38 @@
+name: Reusable Go CI
+
+on:
+  workflow_call:
+    inputs:
+      go-version:
+        description: "Go version"
+        required: false
+        default: "1.22"
+        type: string
+      working-directory:
+        description: "Working directory"
+        required: false
+        default: "."
+        type: string
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+      - name: Vet
+        working-directory: ${{ inputs.working-directory }}
+        run: go vet ./...
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ inputs.go-version }}
+      - name: Test
+        working-directory: ${{ inputs.working-directory }}
+        run: go test ./... -race -cover

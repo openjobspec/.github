@@ -1,0 +1,39 @@
+name: Reusable Rust CI
+
+on:
+  workflow_call:
+    inputs:
+      rust-version:
+        description: "Rust toolchain"
+        required: false
+        default: "stable"
+        type: string
+      working-directory:
+        description: "Working directory"
+        required: false
+        default: "."
+        type: string
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-version }}
+          components: clippy
+      - name: Clippy
+        working-directory: ${{ inputs.working-directory }}
+        run: cargo clippy -- -D warnings
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ inputs.rust-version }}
+      - name: Test
+        working-directory: ${{ inputs.working-directory }}
+        run: cargo test
