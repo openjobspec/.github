@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Spec Discussions
+    url: https://github.com/openjobspec/spec/discussions
+    about: Ask questions and discuss the Open Job Spec specification
+  - name: Documentation
+    url: https://openjobspec.org
+    about: Read the official documentation at openjobspec.org
+  - name: Playground
+    url: https://playground.openjobspec.org
+    about: Try OJS interactively in your browser
