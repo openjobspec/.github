@@ -1,0 +1,35 @@
+name: Reusable Dependabot Automerge
+
+on:
+  workflow_call:
+    inputs:
+      allowed-update-types:
+        description: Comma-separated dependabot update types
+        required: false
+        default: version-update:semver-patch,version-update:semver-minor
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v2
+
+      - name: Enable auto-merge for eligible updates
+        if: contains(inputs.allowed-update-types, steps.metadata.outputs.update-type)
+        uses: peter-evans/enable-pull-request-automerge@v3
+        with:
+          pull-request-number: ${{ github.event.pull_request.number }}
+          merge-method: squash
+
+      - name: Skip unsupported update type
+        if: ${{ !contains(inputs.allowed-update-types, steps.metadata.outputs.update-type) }}
+        run: |
+          echo "Skipping auto-merge for update type: ${{ steps.metadata.outputs.update-type }}"

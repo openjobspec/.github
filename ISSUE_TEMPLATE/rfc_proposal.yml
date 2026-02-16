@@ -1,0 +1,124 @@
+name: "📋 RFC Proposal"
+description: Propose a change to the OJS specification via the RFC process.
+title: "[RFC]: "
+labels: ["rfc", "spec"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## RFC Proposal
+
+        This template is for proposing changes to the OJS specification. All non-trivial
+        spec changes follow the [RFC process](https://github.com/openjobspec/spec/blob/main/CONTRIBUTING.md).
+
+        **Before submitting**, please review:
+        - [Existing RFCs](https://github.com/openjobspec/spec/tree/main/rfcs)
+        - [Specification Contributing Guide](https://github.com/openjobspec/spec/blob/main/CONTRIBUTING.md)
+        - [Architecture Decision Records](https://github.com/openjobspec/spec/tree/main/adrs)
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Initial Stage
+      description: What stage are you proposing this RFC at?
+      options:
+        - "Stage 0 — Strawman (problem statement and rough direction)"
+        - "Stage 1 — Proposal (detailed design, draft spec text, alternatives)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: Specification Scope
+      description: Which part of the specification does this affect?
+      options:
+        - Core (job envelope, lifecycle, operations)
+        - Wire Format (JSON, Protobuf serialization)
+        - Protocol Binding (HTTP, gRPC, AMQP)
+        - Extension (retries, cron, workflows, unique jobs, etc.)
+        - New Extension
+        - Conformance (test levels, certification)
+        - Cross-cutting (multiple areas)
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: |
+        What problem does this RFC solve? Why is the current specification insufficient?
+        Include concrete use cases or scenarios where the gap is felt.
+      placeholder: |
+        Currently, the OJS specification does not address...
+        This causes problems when...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: |
+        Describe the proposed change in detail. Include:
+        - New or modified attributes, states, or operations
+        - Wire format examples (JSON/Protobuf)
+        - API endpoint changes (if applicable)
+        - Lifecycle or state machine changes (if applicable)
+      placeholder: |
+        ## Summary
+
+        ## Detailed Design
+
+        ## Wire Format Example
+        ```json
+        {
+          "type": "example.job",
+          "args": ["..."]
+        }
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: What other designs or approaches were considered and why were they rejected?
+    validations:
+      required: true
+
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Backward Compatibility
+      description: |
+        How does this change affect existing implementations?
+        - Is this a breaking change?
+        - What migration path exists for existing backends and SDKs?
+        - Which conformance level would this affect?
+      placeholder: |
+        This change is [backward compatible / breaking].
+        Existing implementations would need to...
+
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Reference Implementation
+      description: |
+        If you have a prototype or proof-of-concept, link it here.
+        Stage 2 requires a reference implementation and conformance tests in ≥2 languages.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: RFC Checklist
+      description: Confirm you have reviewed the following.
+      options:
+        - label: I have read the [RFC process documentation](https://github.com/openjobspec/spec/blob/main/CONTRIBUTING.md)
+          required: true
+        - label: I have searched existing RFCs and issues for duplicates
+          required: true
+        - label: I am willing to champion this RFC through the staged process
+        - label: I can provide a reference implementation

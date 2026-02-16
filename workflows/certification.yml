@@ -1,0 +1,144 @@
+name: Conformance Certification
+
+on:
+  workflow_dispatch:
+    inputs:
+      server-url:
+        description: 'OJS server URL to certify'
+        required: true
+        type: string
+      implementation-name:
+        description: 'Implementation name (e.g., "Acme Redis Backend")'
+        required: true
+        type: string
+      implementation-type:
+        description: 'Implementation type'
+        required: true
+        type: choice
+        options:
+          - backend
+          - sdk
+      redis-url:
+        description: 'Redis URL for FLUSHDB (optional)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  certify:
+    name: Run Certification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-conformance/go.mod
+
+      - name: Build conformance runner
+        run: cd ojs-conformance/runner/http && go build -o "$RUNNER_TEMP/ojs-conformance-runner" .
+
+      - name: Run Level 0 (Core)
+        id: level0
+        run: |
+          "$RUNNER_TEMP/ojs-conformance-runner" \
+            -url "${{ inputs.server-url }}" \
+            -suites ojs-conformance/suites \
+            -level 0 \
+            ${{ inputs.redis-url && format('-redis {0}', inputs.redis-url) || '' }} \
+            -output json > /tmp/level0.json 2>&1 || true
+          FAILED=$(jq -r '.summary.failed // 0' /tmp/level0.json)
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Run Level 1 (Reliable)
+        id: level1
+        if: steps.level0.outputs.failed == '0'
+        run: |
+          "$RUNNER_TEMP/ojs-conformance-runner" \
+            -url "${{ inputs.server-url }}" \
+            -suites ojs-conformance/suites \
+            -level 1 \
+            ${{ inputs.redis-url && format('-redis {0}', inputs.redis-url) || '' }} \
+            -output json > /tmp/level1.json 2>&1 || true
+          FAILED=$(jq -r '.summary.failed // 0' /tmp/level1.json)
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Run Level 2 (Scheduled)
+        id: level2
+        if: steps.level1.outputs.failed == '0'
+        run: |
+          "$RUNNER_TEMP/ojs-conformance-runner" \
+            -url "${{ inputs.server-url }}" \
+            -suites ojs-conformance/suites \
+            -level 2 \
+            ${{ inputs.redis-url && format('-redis {0}', inputs.redis-url) || '' }} \
+            -output json > /tmp/level2.json 2>&1 || true
+          FAILED=$(jq -r '.summary.failed // 0' /tmp/level2.json)
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Run Level 3 (Workflows)
+        id: level3
+        if: steps.level2.outputs.failed == '0'
+        run: |
+          "$RUNNER_TEMP/ojs-conformance-runner" \
+            -url "${{ inputs.server-url }}" \
+            -suites ojs-conformance/suites \
+            -level 3 \
+            ${{ inputs.redis-url && format('-redis {0}', inputs.redis-url) || '' }} \
+            -output json > /tmp/level3.json 2>&1 || true
+          FAILED=$(jq -r '.summary.failed // 0' /tmp/level3.json)
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Run Level 4 (Advanced)
+        id: level4
+        if: steps.level3.outputs.failed == '0'
+        run: |
+          "$RUNNER_TEMP/ojs-conformance-runner" \
+            -url "${{ inputs.server-url }}" \
+            -suites ojs-conformance/suites \
+            -level 4 \
+            ${{ inputs.redis-url && format('-redis {0}', inputs.redis-url) || '' }} \
+            -output json > /tmp/level4.json 2>&1 || true
+          FAILED=$(jq -r '.summary.failed // 0' /tmp/level4.json)
+          echo "failed=$FAILED" >> "$GITHUB_OUTPUT"
+
+      - name: Determine certification level
+        id: result
+        run: |
+          LEVEL=-1
+          for i in 0 1 2 3 4; do
+            FAILED=$(jq -r '.summary.failed // 999' /tmp/level${i}.json 2>/dev/null || echo 999)
+            if [ "$FAILED" = "0" ]; then
+              LEVEL=$i
+            else
+              break
+            fi
+          done
+          echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
+          echo "name=${{ inputs.implementation-name }}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate certification summary
+        if: always()
+        run: |
+          LEVEL="${{ steps.result.outputs.level }}"
+          NAME="${{ inputs.implementation-name }}"
+
+          echo "## 🏅 OJS Conformance Certification" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Field | Value |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|-------|-------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Implementation | **${NAME}** |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Server | \`${{ inputs.server-url }}\` |" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$LEVEL" -ge 0 ]; then
+            echo "| Certified Level | **L0–L${LEVEL}** ✅ |" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Badge" >> "$GITHUB_STEP_SUMMARY"
+            echo "\`\`\`markdown" >> "$GITHUB_STEP_SUMMARY"
+            echo "![OJS Conformant](https://img.shields.io/badge/OJS-conformance%20L0--L${LEVEL}-brightgreen)" >> "$GITHUB_STEP_SUMMARY"
+            echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "| Certified Level | **None** ❌ |" >> "$GITHUB_STEP_SUMMARY"
+          fi

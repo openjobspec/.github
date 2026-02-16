@@ -1,0 +1,258 @@
+name: Benchmarks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ojs-backend-*/internal/**"
+      - "ojs-go-sdk/**"
+      - "ojs-go-backend-common/**"
+  schedule:
+    - cron: '0 2 * * 0'  # Weekly, Sundays at 2am UTC
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ojs-backend-*/internal/**"
+      - "ojs-go-sdk/**"
+      - "ojs-go-backend-common/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: benchmarks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark-lite:
+    name: Benchmark (Lite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-lite/go.mod
+      - name: Run benchmarks
+        run: go test ./... -bench=. -benchmem -count=5 -run='^$' -timeout=10m | tee bench.txt
+        working-directory: ojs-backend-lite
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-lite
+          path: ojs-backend-lite/bench.txt
+          retention-days: 90
+
+  benchmark-sdk:
+    name: Benchmark (Go SDK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-go-sdk/go.mod
+      - name: Run benchmarks
+        run: go test ./... -bench=. -benchmem -count=5 -run='^$' -timeout=10m | tee bench.txt
+        working-directory: ojs-go-sdk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-sdk
+          path: ojs-go-sdk/bench.txt
+          retention-days: 90
+
+  benchmark-redis:
+    name: Benchmark (Redis)
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-redis/go.mod
+      - name: Run benchmarks
+        run: go test ./... -bench=. -benchmem -count=5 -run='^$' -timeout=10m | tee bench.txt
+        working-directory: ojs-backend-redis
+        env:
+          REDIS_URL: redis://localhost:6379
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-redis
+          path: ojs-backend-redis/bench.txt
+          retention-days: 90
+
+  benchmark-postgres:
+    name: Benchmark (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ojs
+          POSTGRES_PASSWORD: ojs
+          POSTGRES_DB: ojs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ojs"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-postgres/go.mod
+      - name: Run benchmarks
+        run: go test ./... -bench=. -benchmem -count=5 -run='^$' -timeout=10m | tee bench.txt
+        working-directory: ojs-backend-postgres
+        env:
+          DATABASE_URL: "postgres://ojs:ojs@localhost:5432/ojs?sslmode=disable"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bench-postgres
+          path: ojs-backend-postgres/bench.txt
+          retention-days: 90
+
+  report:
+    name: Generate Report & Detect Regressions
+    needs: [benchmark-lite, benchmark-sdk, benchmark-redis, benchmark-postgres]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-benchmarks/go.mod
+
+      - name: Download all benchmark artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+
+      - name: Collect results
+        run: |
+          mkdir -p ojs-benchmarks/results/current
+          cp artifacts/bench-lite/bench.txt ojs-benchmarks/results/current/bench-lite.txt || true
+          cp artifacts/bench-sdk/bench.txt ojs-benchmarks/results/current/bench-sdk.txt || true
+          cp artifacts/bench-redis/bench.txt ojs-benchmarks/results/current/bench-redis.txt || true
+          cp artifacts/bench-postgres/bench.txt ojs-benchmarks/results/current/bench-postgres.txt || true
+
+      - name: Restore previous baseline
+        id: restore-baseline
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        with:
+          path: ojs-benchmarks/results/baseline
+          key: benchmark-baseline-
+          restore-keys: benchmark-baseline-
+
+      - name: Generate report
+        id: generate-report
+        working-directory: ojs-benchmarks
+        run: |
+          BASELINE_FLAG=""
+          if [ -d results/baseline ] && [ "$(ls -A results/baseline 2>/dev/null)" ]; then
+            BASELINE_FLAG="--baseline results/baseline"
+          fi
+          go run ./cmd/report --results-dir results/current $BASELINE_FLAG --output-dir results --threshold 10 > /dev/null 2>&1 || echo "regression_detected=true" >> "$GITHUB_OUTPUT"
+
+      - name: Fail on regression (pull requests)
+        if: github.event_name == 'pull_request' && steps.generate-report.outputs.regression_detected == 'true'
+        run: |
+          echo "::error::Performance regression detected (>10% threshold). See benchmark report artifact for details."
+          cat ojs-benchmarks/results/RESULTS.md || true
+          exit 1
+
+      - name: Upload report artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmark-report
+          path: |
+            ojs-benchmarks/results/RESULTS.md
+            ojs-benchmarks/results/benchmark-results.json
+          retention-days: 90
+
+      - name: Generate benchmark comparison page
+        if: github.ref == 'refs/heads/main'
+        run: |
+          python3 tools/generate-benchmark-page.py \
+            ojs-benchmarks/results/current/bench-lite.txt \
+            ojs-benchmarks/results/current/bench-redis.txt \
+            ojs-benchmarks/results/current/bench-postgres.txt \
+            --output docs/benchmarks/RESULTS.md || echo "::warning::Benchmark page generation skipped (missing result files)"
+
+      - name: Upload benchmark page
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: benchmark-page
+          path: docs/benchmarks/RESULTS.md
+          retention-days: 90
+
+      - name: Publish benchmark page to GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@4f9cc6602d3f66b9c108549d475ec49e8ef4d45e # v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: docs/benchmarks
+          destination_dir: benchmarks
+          keep_files: true
+
+      # Track benchmark trends with github-action-benchmark
+      - name: Prepare benchmark data for tracking
+        run: |
+          # Combine all benchmark outputs into a single file for the action
+          cat ojs-benchmarks/results/current/*.txt > combined-bench.txt || true
+
+      - name: Store benchmark results
+        if: github.ref == 'refs/heads/main'
+        uses: benchmark-action/github-action-benchmark@v1
+        with:
+          tool: 'go'
+          output-file-path: combined-bench.txt
+          gh-pages-branch: benchmarks
+          benchmark-data-dir-path: dev/bench
+          auto-push: true
+          alert-threshold: '110%'
+          comment-on-alert: true
+          fail-on-alert: false
+          alert-comment-cc-users: '@openjobspec/maintainers'
+
+      # Save current results as next run's baseline
+      - name: Save baseline for next run
+        if: github.ref == 'refs/heads/main'
+        run: |
+          rm -rf ojs-benchmarks/results/baseline
+          cp -r ojs-benchmarks/results/current ojs-benchmarks/results/baseline
+
+      - name: Cache baseline results
+        if: github.ref == 'refs/heads/main'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684 # v4
+        with:
+          path: ojs-benchmarks/results/baseline
+          key: benchmark-baseline-${{ github.run_id }}
+
+      # Comment on PR if regression detected
+      - name: Comment on PR with regression warning
+        if: github.event_name == 'pull_request' && steps.generate-report.outputs.regression_detected == 'true'
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('ojs-benchmarks/results/RESULTS.md', 'utf8');
+            // Extract just the regression section
+            const regressionSection = report.split('## ⚠️ Regressions Detected')[1]?.split('\n## ')[0] || '';
+            const body = `## ⚠️ Benchmark Regression Detected\n\nPerformance regressions were detected in this PR:\n${regressionSection}\n\n<details><summary>Full benchmark report</summary>\n\n${report}\n</details>\n\n_This comment was automatically generated by the benchmark workflow._`;
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });

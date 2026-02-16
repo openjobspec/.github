@@ -1,0 +1,63 @@
+codecov:
+  require_ci_to_pass: true
+
+coverage:
+  precision: 2
+  round: down
+  range: "60...90"
+
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 2%
+    patch:
+      default:
+        target: 80%
+
+comment:
+  layout: "reach,diff,flags,files"
+  behavior: default
+  require_changes: true
+
+flags:
+  go-sdk:
+    paths:
+      - ojs-go-sdk/
+    carryforward: true
+  js-sdk:
+    paths:
+      - ojs-js-sdk/
+    carryforward: true
+  python-sdk:
+    paths:
+      - ojs-python-sdk/
+    carryforward: true
+  java-sdk:
+    paths:
+      - ojs-java-sdk/
+    carryforward: true
+  rust-sdk:
+    paths:
+      - ojs-rust-sdk/
+    carryforward: true
+  ruby-sdk:
+    paths:
+      - ojs-ruby-sdk/
+    carryforward: true
+  dotnet-sdk:
+    paths:
+      - ojs-dotnet-sdk/
+    carryforward: true
+  wasm-sdk:
+    paths:
+      - ojs-wasm-sdk/
+    carryforward: true
+  backend-redis:
+    paths:
+      - ojs-backend-redis/
+    carryforward: true
+  backend-postgres:
+    paths:
+      - ojs-backend-postgres/
+    carryforward: true

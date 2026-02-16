@@ -1,0 +1,708 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Pre-commit (mirror of local hooks; quick fail) ─────
+  pre-commit:
+    name: Pre-commit hooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: go.work
+          cache: true
+      - name: Install pre-commit
+        run: pip install pre-commit
+      - name: Run pre-commit on changed files (PRs)
+        if: github.event_name == 'pull_request'
+        run: pre-commit run --from-ref "origin/${{ github.base_ref }}" --to-ref HEAD --show-diff-on-failure
+      - name: Run pre-commit on all files (push to main)
+        if: github.event_name != 'pull_request'
+        run: pre-commit run --all-files --show-diff-on-failure
+
+  # ── Go lint (golangci-lint) ────────────────────────────
+  go-lint:
+    name: Go Lint (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - ojs-go-backend-common
+          - ojs-backend-redis
+          - ojs-backend-postgres
+          - ojs-backend-nats
+          - ojs-backend-kafka
+          - ojs-backend-sqs
+          - ojs-backend-lite
+          - ojs-backend-amqp
+          - ojs-go-sdk
+          - ojs-cli
+          - ojs-conformance
+          - ojs-cloudevents-bridge
+          - ojs-benchmarks
+          - ojs-cloud
+          - ojs-event-bridge
+          - ojs-k8s-operator
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v6
+        with:
+          version: latest
+          working-directory: ${{ matrix.module }}
+          args: --timeout=5m
+
+  # ── Go backends & shared common ──────────────────────
+  go-backends:
+    name: Go Backends (${{ matrix.backend }}, Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend:
+          - ojs-go-backend-common
+          - ojs-backend-redis
+          - ojs-backend-postgres
+          - ojs-backend-nats
+          - ojs-backend-kafka
+          - ojs-backend-sqs
+          - ojs-backend-lite
+          - ojs-backend-amqp
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ${{ matrix.backend }}/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ${{ matrix.backend }}
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -count=1
+        working-directory: ${{ matrix.backend }}
+      - name: Check coverage threshold
+        if: matrix.go-version == '1.24'
+        run: |
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
+          echo "Coverage: ${COVERAGE}%"
+          echo "coverage=${COVERAGE}" >> "$GITHUB_OUTPUT"
+          # Fail if coverage drops below threshold
+          THRESHOLD=70
+          if [ "$(echo "${COVERAGE} < ${THRESHOLD}" | bc -l)" -eq 1 ]; then
+            echo "::error::Coverage ${COVERAGE}% is below threshold ${THRESHOLD}%"
+            exit 1
+          fi
+        working-directory: ${{ matrix.backend }}
+      - name: Fuzz
+        if: matrix.backend == 'ojs-go-backend-common' && matrix.go-version == '1.24'
+        run: |
+          go test -fuzz=FuzzParseEnqueueRequest -fuzztime=30s ./core/
+          go test -fuzz=FuzzParseDuration -fuzztime=30s ./core/
+        working-directory: ${{ matrix.backend }}
+      - name: Build
+        if: hashFiles(format('{0}/cmd/ojs-server/main.go', matrix.backend)) != ''
+        run: go build -o /dev/null ./cmd/ojs-server
+        working-directory: ${{ matrix.backend }}
+      - name: Upload coverage
+        if: always() && matrix.go-version == '1.24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-${{ matrix.backend }}
+          path: ${{ matrix.backend }}/coverage.out
+          retention-days: 7
+
+  # ── Go SDK ───────────────────────────────────────────
+  go-sdk:
+    name: Go SDK (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-go-sdk/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ojs-go-sdk
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -count=1
+        working-directory: ojs-go-sdk
+      - name: Upload coverage
+        if: always() && matrix.go-version == '1.24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-ojs-go-sdk
+          path: ojs-go-sdk/coverage.out
+          retention-days: 7
+
+  # ── Go CLI ───────────────────────────────────────────
+  go-cli:
+    name: Go CLI (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-cli/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ojs-cli
+      - name: Test
+        run: go test ./... -race -cover -count=1
+        working-directory: ojs-cli
+      - name: Build
+        run: go build -o /dev/null ./cmd/ojs
+        working-directory: ojs-cli
+
+  # ── OJS Cloud ─────────────────────────────────────────
+  ojs-cloud:
+    name: OJS Cloud (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-cloud/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ojs-cloud
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -count=1
+        working-directory: ojs-cloud
+      - name: Build
+        run: go build -o /dev/null ./cmd/ojs-cloud
+        working-directory: ojs-cloud
+      - name: Upload coverage
+        if: always() && matrix.go-version == '1.24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-ojs-cloud
+          path: ojs-cloud/coverage.out
+          retention-days: 7
+
+  # ── Event Bridge ─────────────────────────────────────
+  event-bridge:
+    name: Event Bridge (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-event-bridge/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ojs-event-bridge
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -count=1
+        working-directory: ojs-event-bridge
+      - name: Build
+        run: go build -o /dev/null ./cmd/ojs-event-bridge
+        working-directory: ojs-event-bridge
+      - name: Upload coverage
+        if: always() && matrix.go-version == '1.24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-ojs-event-bridge
+          path: ojs-event-bridge/coverage.out
+          retention-days: 7
+
+  # ── Go Conformance (build check) ────────────────────
+  go-conformance:
+    name: Go Conformance (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-conformance/go.sum
+      - name: Build conformance runner
+        run: go build ./...
+        working-directory: ojs-conformance
+
+  # ── K8s Operator ───────────────────────────────────
+  k8s-operator:
+    name: K8s Operator (Go ${{ matrix.go-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version: ["1.22", "1.23", "1.24"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ojs-k8s-operator/go.sum
+      - name: Vet
+        run: go vet ./...
+        working-directory: ojs-k8s-operator
+      - name: Test
+        run: go test ./... -race -cover -coverprofile=coverage.out -count=1
+        working-directory: ojs-k8s-operator
+      - name: Build
+        run: go build -o /dev/null ./cmd/manager
+        working-directory: ojs-k8s-operator
+      - name: Upload coverage
+        if: always() && matrix.go-version == '1.24'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-ojs-k8s-operator
+          path: ojs-k8s-operator/coverage.out
+          retention-days: 7
+
+  # ── JavaScript / TypeScript SDK ─────────────────────
+  js-sdk:
+    name: JS/TS SDK (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: ojs-js-sdk/package-lock.json
+      - name: Install
+        run: npm ci
+        working-directory: ojs-js-sdk
+      - name: Lint
+        run: npm run lint
+        working-directory: ojs-js-sdk
+      - name: Test
+        run: npm test
+        working-directory: ojs-js-sdk
+      - name: Test with coverage
+        if: matrix.node-version == 20
+        run: npx vitest run --coverage --reporter=default
+        working-directory: ojs-js-sdk
+      - name: Build
+        run: npm run build
+        working-directory: ojs-js-sdk
+      - name: Upload coverage
+        if: always() && matrix.node-version == 20
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          directory: ojs-js-sdk/coverage
+          flags: js-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── Python SDK ──────────────────────────────────────
+  python-sdk:
+    name: Python SDK (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e ".[dev]"
+        working-directory: ojs-python-sdk
+      - name: Lint (ruff)
+        run: ruff check .
+        working-directory: ojs-python-sdk
+      - name: Type check (mypy)
+        run: mypy src/
+        working-directory: ojs-python-sdk
+      - name: Test
+        run: pytest --tb=short --cov=ojs --cov-report=xml:coverage.xml
+        working-directory: ojs-python-sdk
+      - name: Upload coverage
+        if: always() && matrix.python-version == '3.13'
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          files: ojs-python-sdk/coverage.xml
+          flags: python-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── Java SDK ────────────────────────────────────────
+  java-sdk:
+    name: Java SDK (Java ${{ matrix.java-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java-version: ["21", "22"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java-version }}
+          cache: maven
+      - name: Build & Test
+        run: mvn clean verify -q -B
+        working-directory: ojs-java-sdk
+      - name: Upload coverage
+        if: always() && matrix.java-version == '22'
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          directory: ojs-java-sdk/target/site/jacoco
+          flags: java-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── Rust SDK ────────────────────────────────────────
+  rust-sdk:
+    name: Rust SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # stable
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2
+        with:
+          workspaces: ojs-rust-sdk
+      - name: Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+        working-directory: ojs-rust-sdk
+      - name: Test
+        run: cargo test
+        working-directory: ojs-rust-sdk
+      - name: Install cargo-tarpaulin
+        run: cargo install cargo-tarpaulin
+      - name: Coverage
+        run: cargo tarpaulin --out xml --output-dir coverage --skip-clean --fail-under 70
+        working-directory: ojs-rust-sdk
+      - name: Upload coverage
+        if: always()
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          files: ojs-rust-sdk/coverage/cobertura.xml
+          flags: rust-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── Ruby SDK ────────────────────────────────────────
+  ruby-sdk:
+    name: Ruby SDK (Ruby ${{ matrix.ruby-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ["3.2", "3.3"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ruby/setup-ruby@a4effe49ee3ee5b8916cc78e7ec4c4b49f8a1d73 # v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+          bundler-cache: true
+          working-directory: ojs-ruby-sdk
+      - name: Lint
+        run: bundle exec rubocop
+        working-directory: ojs-ruby-sdk
+      - name: Test with coverage
+        run: bundle exec rspec
+        working-directory: ojs-ruby-sdk
+        env:
+          COVERAGE: "true"
+      - name: Upload coverage
+        if: always() && matrix.ruby-version == '3.3'
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          directory: ojs-ruby-sdk/coverage
+          flags: ruby-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── .NET SDK ──────────────────────────────────────────
+  dotnet-sdk:
+    name: .NET SDK (.NET ${{ matrix.dotnet-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dotnet-version: ["8.0", "9.0"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: ${{ matrix.dotnet-version }}
+      - name: Restore
+        run: dotnet restore
+        working-directory: ojs-dotnet-sdk
+      - name: Build
+        run: dotnet build --no-restore
+        working-directory: ojs-dotnet-sdk
+      - name: Test
+        run: dotnet test --no-build --collect:"XPlat Code Coverage"
+        working-directory: ojs-dotnet-sdk
+      - name: Upload coverage
+        if: always() && matrix.dotnet-version == '9.0'
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          directory: ojs-dotnet-sdk
+          flags: dotnet-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+
+  # ── PHP SDK ──────────────────────────────────────────
+  php-sdk:
+    name: PHP SDK (PHP ${{ matrix.php-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ["8.2", "8.3", "8.4"]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          extensions: json, pcntl
+          tools: composer:v2
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-progress
+        working-directory: ojs-php-sdk
+      - name: Run tests
+        run: vendor/bin/phpunit --testdox
+        working-directory: ojs-php-sdk
+
+  # ── WASM SDK ──────────────────────────────────────────
+  wasm-sdk:
+    name: WASM SDK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@9d47c6ad4b02e050fd481d890b2ea34778fd09d6 # v2
+        with:
+          workspaces: ojs-wasm-sdk
+      - name: Install wasm-pack
+        run: cargo install wasm-pack
+      - name: Clippy
+        run: cargo clippy --target wasm32-unknown-unknown --all-features -- -D warnings
+        working-directory: ojs-wasm-sdk
+      - name: Build
+        run: wasm-pack build --target web
+        working-directory: ojs-wasm-sdk
+      - name: Test (native)
+        run: cargo test
+        working-directory: ojs-wasm-sdk
+      - name: Install Chrome
+        uses: browser-actions/setup-chrome@d2811ded0d087168641bbf52f388afe459d02892 # v2
+        with:
+          chrome-version: stable
+      - name: Run browser tests
+        run: wasm-pack test --headless --chrome
+        working-directory: ojs-wasm-sdk
+
+  # ── JSON Schema ─────────────────────────────────────
+  json-schema:
+    name: JSON Schema
+    runs-on: ubuntu-latest
+    if: hashFiles('ojs-json-schema/package.json') != ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: ojs-json-schema/package-lock.json
+      - name: Install
+        run: npm ci
+        working-directory: ojs-json-schema
+      - name: Test
+        run: npm test
+        working-directory: ojs-json-schema
+
+  # ── Protobuf lint ───────────────────────────────────
+  proto-lint:
+    name: Protobuf Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: bufbuild/buf-setup-action@a47f64f49d2b4fe6cab8a8a35ac2e3bda400b5f0 # v1
+        with:
+          github_token: ${{ github.token }}
+      - name: Lint
+        run: buf lint
+        working-directory: ojs-proto
+
+  # ── Admin UI ────────────────────────────────────────
+  admin-ui:
+    name: Admin UI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 18
+          cache: npm
+          cache-dependency-path: ojs-admin-ui/package-lock.json
+      - name: Install
+        run: npm ci
+        working-directory: ojs-admin-ui
+      - name: Lint
+        run: npx eslint .
+        working-directory: ojs-admin-ui
+      - name: Build
+        run: npm run build
+        working-directory: ojs-admin-ui
+
+  # ── Terraform Provider ─────────────────────────────
+  terraform-provider:
+    name: Terraform Provider
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform-provider-ojs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: terraform-provider-ojs/go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./... -race -cover -count=1
+      - name: Build
+        run: go build -o /dev/null .
+
+  # ── Terraform Provider Acceptance Tests ─────────────
+  terraform-provider-acceptance:
+    name: Terraform Provider Acceptance
+    runs-on: ubuntu-latest
+    needs: [terraform-provider]
+    defaults:
+      run:
+        working-directory: terraform-provider-ojs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: terraform-provider-ojs/go.sum
+      - name: Build ojs-backend-lite
+        run: go build -o ../ojs-backend-lite/bin/ojs-server ./cmd/ojs-server
+        working-directory: ojs-backend-lite
+      - name: Start OJS server
+        run: |
+          OJS_ALLOW_INSECURE_NO_AUTH=true ../ojs-backend-lite/bin/ojs-server &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/health >/dev/null 2>&1; then
+              echo "OJS server is ready"
+              break
+            fi
+            sleep 1
+          done
+      - name: Run acceptance tests
+        run: make testacc
+        env:
+          TF_ACC: "1"
+          OJS_URL: "http://localhost:8080"
+
+  # ── Validation scripts ──────────────────────────────
+  validation:
+    name: Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Doc consistency
+        run: python3 tools/check-doc-consistency.py
+      - name: Release readiness
+        run: python3 tools/check-release-readiness.py
+      - name: Community health
+        run: python3 tools/check-community-health.py
+      - name: SDK parity drift check
+        run: |
+          python3 tools/generate-sdk-parity.py -o /tmp/sdk-parity-check.md
+          if ! diff -q SDK_PARITY.md /tmp/sdk-parity-check.md >/dev/null 2>&1; then
+            echo "::warning::SDK_PARITY.md is out of date. Run 'make sdk-parity-gen' to update."
+            diff --unified SDK_PARITY.md /tmp/sdk-parity-check.md || true
+          fi
+
+  # ── Coverage upload ─────────────────────────────────
+  coverage:
+    name: Upload Coverage
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [go-backends, go-sdk, js-sdk, python-sdk, java-sdk, rust-sdk, ruby-sdk, dotnet-sdk, ojs-cloud, event-bridge, k8s-operator]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+          path: coverage
+      - name: Upload Go backend coverage
+        if: hashFiles('coverage/coverage-ojs-backend-*/coverage.out') != ''
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          files: coverage/coverage-ojs-backend-redis/coverage.out,coverage/coverage-ojs-backend-postgres/coverage.out
+          flags: backend-redis,backend-postgres
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+      - name: Upload Go SDK coverage
+        if: hashFiles('coverage/coverage-ojs-go-sdk/coverage.out') != ''
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5
+        with:
+          files: coverage/coverage-ojs-go-sdk/coverage.out
+          flags: go-sdk
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

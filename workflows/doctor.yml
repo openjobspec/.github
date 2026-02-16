@@ -1,0 +1,31 @@
+name: Doctor (Environment Health Check)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tools/doctor.sh"
+      - "tools/check-setup.sh"
+      - "ojs-backend-lite/**"
+      - "Makefile"
+  push:
+    branches: [main]
+    paths:
+      - "tools/doctor.sh"
+      - "tools/check-setup.sh"
+      - "ojs-backend-lite/**"
+      - "Makefile"
+
+permissions:
+  contents: read
+
+jobs:
+  doctor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-lite/go.mod
+      - name: Run make doctor
+        run: make doctor

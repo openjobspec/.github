@@ -1,0 +1,158 @@
+# Path-based label configuration for actions/labeler@v5
+# See: https://github.com/actions/labeler
+
+# ─── Backends ───────────────────────────────────────────────
+backend:redis:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-redis/**'
+
+backend:postgres:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-postgres/**'
+
+backend:nats:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-nats/**'
+
+backend:kafka:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-kafka/**'
+
+backend:sqs:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-sqs/**'
+
+backend:lite:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-backend-lite/**'
+
+# ─── SDKs ───────────────────────────────────────────────────
+sdk:go:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-go-sdk/**'
+          - 'ojs-go-contrib/**'
+
+sdk:js:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-js-sdk/**'
+          - 'ojs-js-contrib/**'
+
+sdk:python:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-python-sdk/**'
+          - 'ojs-python-contrib/**'
+
+sdk:java:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-java-sdk/**'
+          - 'ojs-java-contrib/**'
+
+sdk:rust:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-rust-sdk/**'
+          - 'ojs-rust-contrib/**'
+
+sdk:ruby:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'ojs-ruby-sdk/**'
+          - 'ojs-ruby-contrib/**'
+
+sdk:wasm:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-wasm-sdk/**'
+
+# ─── Components ─────────────────────────────────────────────
+spec:
+  - changed-files:
+      - any-glob-to-any-file: 'spec/**'
+
+conformance:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-conformance/**'
+
+cli:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-cli/**'
+
+playground:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-playground/**'
+
+admin-ui:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-admin-ui/**'
+
+vscode:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-vscode/**'
+
+k8s-operator:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-k8s-operator/**'
+
+# ─── Infrastructure ─────────────────────────────────────────
+proto:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-proto/**'
+
+json-schema:
+  - changed-files:
+      - any-glob-to-any-file: 'ojs-json-schema/**'
+
+website:
+  - changed-files:
+      - any-glob-to-any-file: 'website/**'
+
+examples:
+  - changed-files:
+      - any-glob-to-any-file: 'examples/**'
+
+deploy:
+  - changed-files:
+      - any-glob-to-any-file:
+          - 'deploy/**'
+          - 'docker-compose*.yml'
+          - 'terraform-provider-ojs/**'
+
+tools:
+  - changed-files:
+      - any-glob-to-any-file: 'tools/**'
+
+# ─── Cross-cutting ──────────────────────────────────────────
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '.github/workflows/**'
+          - '.github/labeler.yml'
+          - '.github/labels.yml'
+          - 'Makefile'
+
+docs:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/*.md'
+          - 'docs/**'
+
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file:
+          - '**/go.mod'
+          - '**/go.sum'
+          - '**/package.json'
+          - '**/package-lock.json'
+          - '**/requirements*.txt'
+          - '**/pyproject.toml'
+          - '**/pom.xml'
+          - '**/Cargo.toml'
+          - '**/Cargo.lock'
+          - '**/Gemfile'
+          - '**/Gemfile.lock'
+          - 'go.work'
+          - 'go.work.sum'
+          - '.github/dependabot.yml'

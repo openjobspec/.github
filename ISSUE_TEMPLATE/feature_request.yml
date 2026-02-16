@@ -1,0 +1,81 @@
+name: "\U0001F4A1 Feature Request"
+description: Suggest a new feature or enhancement for Open Job Spec.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Feature Request
+
+        Thank you for suggesting a feature! Please describe your idea so we can evaluate and prioritize it.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      description: Which part of the OJS ecosystem would this feature affect?
+      options:
+        - Specification (new extension or core change)
+        - Backend (Redis, Postgres, NATS, Kafka, SQS, Lite, AMQP)
+        - SDK (Go, JS/TS, Python, Java, Rust, Ruby, .NET, PHP)
+        - CLI
+        - Admin UI
+        - Playground
+        - Conformance Test Suite
+        - Documentation / Website
+        - Infrastructure / CI
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What problem does this feature solve? Is it related to a frustration?
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the solution you'd like to see.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Have you considered any alternative solutions or workarounds?
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact
+      description: How significant would this feature be for your use case?
+      options:
+        - "Critical — blocking adoption"
+        - "High — significant improvement"
+        - "Medium — nice to have"
+        - "Low — minor improvement"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      description: Would you be willing to contribute to this feature?
+      options:
+        - label: I would be willing to submit a PR for this feature
+        - label: I can help with testing and validation
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Any other context, mockups, or references.

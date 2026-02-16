@@ -1,125 +1,306 @@
-# Open Job Spec Governance
+# Open Job Spec — Project Governance
 
-This document describes the governance model for the Open Job Spec (OJS) project.
+This document describes the governance model for the Open Job Spec (OJS) project,
+modeled after CNCF projects such as CloudEvents and OpenTelemetry.
+
+## Mission
+
+Open Job Spec exists to provide an **open, vendor-neutral standard for background job
+processing**. Our goal is to eliminate proprietary lock-in, enable cross-language
+interoperability, and give every developer and organization a universal foundation for
+building reliable asynchronous workloads.
 
 ## Principles
 
-OJS governance is guided by these principles:
-
-- **Openness** — All decisions are made in public. Discussions, proposals, and votes happen on GitHub.
-- **Transparency** — Meeting notes, decision rationale, and project roadmaps are publicly accessible.
+- **Openness** — All decisions are made in public. Discussions, proposals, and votes
+  happen on GitHub.
+- **Transparency** — Meeting notes, decision rationale, and project roadmaps are
+  publicly accessible.
 - **Merit-based** — Influence is earned through sustained, quality contributions.
-- **Consensus-driven** — We seek rough consensus before making decisions. Voting is a last resort.
+- **Consensus-driven** — We seek rough consensus before making decisions. Voting is a
+  last resort.
+- **Vendor neutrality** — No single company or individual may exert undue influence over
+  the specification or its implementations.
 
 ## Roles
 
 ### Contributors
 
-Anyone who contributes to the project in any form: opening issues, submitting pull requests, participating in discussions, writing documentation, or building implementations.
+Anyone who contributes to the project in any form: opening issues, submitting pull
+requests, participating in discussions, writing documentation, or building
+implementations.
 
-Contributors are the lifeblood of OJS. Every contribution, no matter how small, is valued.
+**Rights:**
+- Submit pull requests to any repository
+- Participate in GitHub Discussions and SIG meetings
+- Vote in community polls
+
+### Reviewers
+
+Contributors who have demonstrated expertise in a specific area and are trusted to
+provide high-quality code review.
+
+**Rights (in addition to Contributor rights):**
+- Listed in `CODEOWNERS` for specific paths
+- Review and approve pull requests in their area of expertise
+- Triage issues in their area
+
+**How to become a Reviewer:**
+- Nominated by a Maintainer or SIG lead
+- Demonstrated sustained review activity (minimum 10 substantive reviews)
+- Approved by the relevant SIG lead or Maintainer
+
+### Committers
+
+Experienced contributors with write access to specific repositories.
+
+**Rights (in addition to Reviewer rights):**
+- Merge pull requests in their assigned repositories
+- Manage releases for their repositories
+- Triage and label issues
+
+**How to become a Committer:**
+- Nominated by a Maintainer, citing specific contributions
+- At least 3 months of sustained contribution to the repository
+- Approved by a majority of the repository's Maintainers
 
 ### Maintainers
 
-Maintainers have write access to one or more repositories. They are responsible for:
+Senior contributors with full write access and authority to approve specification
+changes.
 
-- Reviewing and merging pull requests
-- Triaging issues
-- Ensuring code quality and test coverage
-- Managing releases for their repositories
-- Mentoring new contributors
+**Rights (in addition to Committer rights):**
+- Write access to all repositories in the `openjobspec` organization
+- Approve and merge specification changes (RFCs)
+- Vote on governance and cross-cutting decisions
+- Nominate new Committers and Reviewers
+- Represent the project externally
 
-Maintainers are expected to act in the best interest of the project and its community.
+**Responsibilities:**
+- Review and merge pull requests
+- Triage issues and ensure code quality
+- Mentor new contributors
+- Participate in monthly community calls
+- Act in the best interest of the project and its community
 
-### Spec Editors
+**How to become a Maintainer:**
+1. An existing Maintainer nominates a candidate, citing their contributions
+2. The nomination is discussed among existing Maintainers (minimum 2-week discussion)
+3. Approval requires supermajority (2/3) of existing Maintainers
+4. The new Maintainer is granted organization-wide repository access
 
-Spec Editors are maintainers of the [spec](https://github.com/openjobspec/spec) repository with additional responsibilities:
+**Current Maintainer Teams** (via [CODEOWNERS](./CODEOWNERS)):
+- `@openjobspec/maintainers` — Default reviewers for all changes
+- `@openjobspec/spec-editors` — Specification, schema, proto, conformance
+- `@openjobspec/backend-maintainers` — All reference backends
+- `@openjobspec/sdk-maintainers` — All official SDKs
 
-- Reviewing and shepherding RFCs through the staged process (Stage 0-3)
-- Ensuring specification consistency, precision, and adherence to the style guide
-- Performing final editorial review before spec text is merged
-- Maintaining the RFC numbering and tracking system
-- Ensuring all MUST requirements include rationale
+### Removing Maintainers
 
-### Project Lead
+- **Voluntary:** A Maintainer may step down at any time
+- **Inactivity:** After 12 months of inactivity, Maintainer status may be revoked
+  (with prior notice and opportunity to respond)
+- **Code of Conduct violation:** Serious or repeated violations may result in removal
+  after investigation
 
-The Project Lead provides overall direction for the project:
+## Special Interest Groups (SIGs)
 
-- Setting project vision and roadmap priorities
-- Tie-breaking when consensus cannot be reached
-- Coordinating releases across repositories
-- Approving new Maintainer nominations
-- Representing the project externally
+SIGs are standing groups of contributors focused on a specific area of the project. Each
+SIG has one or more leads who coordinate the group's work.
+
+### SIG-Spec
+
+**Scope:** Specification evolution, RFC process, JSON Schema, Protobuf definitions,
+conformance test suite.
+
+**Responsibilities:**
+- Shepherd RFCs through the staged process (Stage 0–3)
+- Maintain specification consistency and adherence to the
+  [style guide](./spec/CONTRIBUTING.md#style-guide-for-spec-text)
+- Ensure all MUST requirements include rationale
+- Manage RFC numbering and tracking
+- Maintain the conformance test suite
+
+**Repositories:** `spec/`, `ojs-json-schema/`, `ojs-proto/`, `ojs-conformance/`
+
+### SIG-SDK
+
+**Scope:** SDK development across all official languages.
+
+**Responsibilities:**
+- Maintain feature parity across all 8 official SDKs
+  (Go, TypeScript, Python, Java, Rust, Ruby, .NET, PHP)
+- Review and merge SDK pull requests
+- Coordinate new SDK onboarding
+- Maintain SDK parity tracking ([SDK_PARITY.md](./SDK_PARITY.md))
+
+**Repositories:** `ojs-go-sdk/`, `ojs-js-sdk/`, `ojs-python-sdk/`, `ojs-java-sdk/`,
+`ojs-rust-sdk/`, `ojs-ruby-sdk/`, `ojs-dotnet-sdk/`, `ojs-php-sdk/`, `ojs-wasm-sdk/`
+
+### SIG-Backend
+
+**Scope:** Backend implementations and conformance certification.
+
+**Responsibilities:**
+- Maintain all 7 reference backends
+  (Redis, PostgreSQL, NATS, Kafka, SQS, Lite, AMQP)
+- Ensure all backends pass conformance tests at the appropriate level
+- Review backend-related pull requests
+- Maintain backend parity tracking ([BACKEND_PARITY.md](./BACKEND_PARITY.md))
+- Publish performance benchmarks
+
+**Repositories:** `ojs-backend-redis/`, `ojs-backend-postgres/`, `ojs-backend-nats/`,
+`ojs-backend-kafka/`, `ojs-backend-sqs/`, `ojs-backend-lite/`,
+`ojs-go-backend-common/`
+
+### SIG-Tooling
+
+**Scope:** CLI, Admin UI, Playground, IDE extensions, and developer experience tooling.
+
+**Responsibilities:**
+- Maintain the OJS CLI, Admin UI, and Playground
+- Develop and maintain IDE extensions (VS Code, etc.)
+- Maintain the CloudEvents bridge and event integrations
+- Improve developer experience across the ecosystem
+
+**Repositories:** `ojs-cli/`, `ojs-admin-ui/`, `ojs-playground/`, `ojs-vscode/`,
+`ojs-cloudevents-bridge/`, `ojs-event-bridge/`
+
+### SIG Governance
+
+Each SIG operates with the following structure:
+
+- **SIG Lead(s):** 1–2 leads per SIG, appointed by Maintainers
+- **Meetings:** Scheduled as needed (minimum monthly for active SIGs)
+- **Communication:** Dedicated GitHub Discussion category per SIG
+- **Decision making:** Lazy consensus within the SIG's scope; escalate to Maintainers
+  for cross-cutting concerns
 
 ## Decision Making
 
-### Day-to-Day Decisions
+### Lazy Consensus (Minor Changes)
 
-Maintainers make day-to-day decisions within their repositories. This includes merging PRs, triaging issues, and managing releases. No formal process is needed for routine decisions.
+Day-to-day decisions — merging routine PRs, triaging issues, managing releases — are
+made by Maintainers or Committers within their repositories. No formal vote is needed.
 
-### Specification Changes
+A PR may be merged after receiving at least one approving review from a Maintainer or
+relevant Committer, provided no sustained objections exist after a reasonable review
+period (typically 48 hours for routine changes).
 
-All non-trivial changes to the specification follow the **RFC process** defined in [spec/CONTRIBUTING.md](https://github.com/openjobspec/spec/blob/main/CONTRIBUTING.md#rfc-process):
+### Supermajority Vote (Specification Changes)
 
-1. **Stage 0 (Strawman)** — Problem identification, 2-week minimum discussion
-2. **Stage 1 (Proposal)** — Detailed design with draft spec text, 4-week minimum review
-3. **Stage 2 (Draft)** — Reference implementation + conformance tests, prototypes in 2+ languages, 8-week stabilization
-4. **Stage 3 (Accepted)** — Editorial review complete, merged into spec
+Changes to the specification require a **supermajority (2/3) vote** of Maintainers.
+This applies to:
+
+- Advancing an RFC from Stage 2 (Draft) to Stage 3 (Accepted)
+- Any change to the core specification documents
+- Adding or removing protocol bindings or wire formats
+- Changes to conformance levels or test requirements
+
+### RFC Process (Breaking Changes)
+
+All non-trivial changes to the specification follow the **RFC process** defined in
+[spec/CONTRIBUTING.md](./spec/CONTRIBUTING.md#rfc-process):
+
+| Stage | Name | Minimum Duration | Requirements |
+|-------|------|-----------------|--------------|
+| 0 | Strawman | 2 weeks | Problem statement and rough direction |
+| 1 | Proposal | 4 weeks | Detailed design, draft spec text, alternatives |
+| 2 | Draft | 8 weeks | Reference implementation, conformance tests, prototypes in ≥2 languages |
+| 3 | Accepted | — | Editorial review complete, supermajority Maintainer approval |
 
 ### Cross-Cutting Decisions
 
-Decisions that affect multiple repositories or the project as a whole require **rough consensus** among Maintainers. Examples include:
+Decisions that affect multiple repositories or the project as a whole require rough
+consensus among Maintainers. Examples:
 
 - Adding a new official SDK language
 - Changing the project's license
 - Modifying this governance document
 - Adopting new tooling or infrastructure
+- Accepting a new reference backend
 
-Discussion happens in [GitHub Discussions](https://github.com/openjobspec/spec/discussions) or in a dedicated issue. A decision is reached when there is broad agreement and no sustained objections.
+Discussion happens in [GitHub Discussions](https://github.com/openjobspec/spec/discussions)
+or in a dedicated issue with a minimum 2-week comment period.
 
-### Tie-Breaking
+## Meetings
 
-If consensus cannot be reached after good-faith discussion, the Project Lead has the final say. This authority should be exercised rarely and with clear justification.
+### Monthly Community Call
 
-## Adding Maintainers
+- **Frequency:** First Tuesday of every month
+- **Duration:** 60 minutes
+- **Agenda:** Published 1 week in advance via GitHub Discussions
+- **Notes:** Published within 48 hours of each call
+- **Topics:** Project updates, RFC status, release planning, community Q&A
+- **Open to all:** Anyone may attend and participate
 
-New Maintainers are added through the following process:
+### SIG Meetings
 
-1. An existing Maintainer nominates a candidate, citing their contributions
-2. The nomination is discussed among existing Maintainers
-3. The Project Lead approves (or declines) the nomination
-4. The new Maintainer is granted appropriate repository access
+- Scheduled by SIG leads as needed (minimum monthly for active SIGs)
+- Agenda and notes published in the relevant GitHub Discussion category
+- Open to all contributors
 
-Criteria for Maintainer nomination:
+## Code of Conduct
 
-- Sustained, high-quality contributions over a meaningful period
-- Demonstrated understanding of the project's goals and architecture
-- Constructive participation in code reviews and discussions
-- Alignment with the project's Code of Conduct
+This project follows the [Contributor Covenant Code of Conduct](./spec/CODE_OF_CONDUCT.md).
+By participating, you agree to uphold its standards.
 
-## Removing Maintainers
+Report unacceptable behavior to [conduct@openjobspec.org](mailto:conduct@openjobspec.org).
 
-Maintainers may be removed in the following circumstances:
+Enforcement follows the graduated response defined in the Code of Conduct:
+Correction → Warning → Temporary Ban → Permanent Ban.
 
-- **Voluntary:** A Maintainer may step down at any time by notifying the Project Lead
-- **Inactivity:** After 12 months of inactivity, the Project Lead may revoke Maintainer status (with prior notice and opportunity to respond)
-- **Code of Conduct violation:** Serious or repeated violations may result in removal, as determined by the Project Lead after investigation
+## Release Process
 
-## Versioning
+### Specification Releases
 
-- The specification follows [Semantic Versioning](https://semver.org/)
-- Breaking changes require a major version bump
-- All specification changes go through the RFC process
-- SDKs and backends version independently but track spec compatibility
+1. **Semantic Versioning:** The specification follows [SemVer](https://semver.org/).
+   Breaking changes require a major version bump.
+2. **Release Candidates:** Major and minor releases go through at least one RC period
+   (minimum 4 weeks) before final release.
+3. **Release approval:** Requires supermajority (2/3) of Maintainers.
+4. **Changelog:** Every release includes a detailed changelog documenting all changes.
+
+### SDK and Backend Releases
+
+- SDKs and backends version independently but track spec compatibility.
+- Each release MUST declare which specification version it targets.
+- Releases follow the standard PR review and merge process.
+
+### Conformance Certification
+
+- Implementations may apply for conformance certification by running the
+  [ojs-conformance](./ojs-conformance/) test suite.
+- Certification is granted per conformance level (0–4).
+- Certified implementations are listed in
+  [docs/certified-implementations.md](./docs/certified-implementations.md).
+- Certification MUST be re-validated for each new specification release.
+
+## Conflict Resolution
+
+Conflicts are resolved through a structured escalation path:
+
+1. **Within the PR/Issue:** Contributors attempt to resolve disagreements through
+   discussion on the relevant PR or issue.
+2. **SIG escalation:** If resolution is not reached, the relevant SIG lead mediates.
+3. **Maintainer escalation:** If the SIG cannot resolve the conflict, it is escalated to
+   the full Maintainer group for a vote (simple majority for procedural issues,
+   supermajority for specification changes).
+4. **Steering Committee:** For governance disputes or conflicts of interest involving
+   Maintainers, a Steering Committee (composed of all Maintainers) makes the final
+   determination. If OJS is accepted into the CNCF, the CNCF TOC serves as the
+   ultimate escalation path.
 
 ## Amendments
 
-This governance document may be amended through a pull request to the [.github](https://github.com/openjobspec/.github) repository. Amendments require:
+This governance document may be amended through a pull request. Amendments require:
 
-- Approval from the Project Lead
-- Approval from at least 2 Maintainers
+- Approval from at least 2/3 of Maintainers
 - A minimum discussion period of 2 weeks
+- No sustained objections from any Maintainer
 
 ---
 
-*This governance model is intentionally lightweight. As the project grows, we will evolve it to meet the community's needs.*
+*This governance model is designed to scale with the project. As the OJS community grows,
+we will evolve it to meet the community's needs while maintaining our commitment to
+openness, transparency, and vendor neutrality.*

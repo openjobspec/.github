@@ -1,0 +1,64 @@
+name: Conformance Matrix
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 8 * * 1"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ matrix.backend }}
+  cancel-in-progress: true
+
+jobs:
+  conformance:
+    name: Conformance (${{ matrix.backend }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [redis, postgres, nats, kafka, sqs]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Start ${{ matrix.backend }} backend
+        working-directory: ojs-backend-${{ matrix.backend }}
+        run: docker compose -f docker/docker-compose.yml up -d --wait
+
+      - name: Wait for health check
+        run: |
+          echo "Waiting for backend to be ready..."
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/health > /dev/null 2>&1; then
+              echo "Backend is ready"
+              exit 0
+            fi
+            echo "Attempt $i/30 - waiting 5s..."
+            sleep 5
+          done
+          echo "Backend failed to become ready"
+          exit 1
+
+      - name: Run conformance tests
+        working-directory: ojs-conformance
+        env:
+          OJS_URL: http://localhost:8080
+        run: go test ./... -v -race -timeout 10m
+
+      - name: Collect backend logs
+        if: failure()
+        working-directory: ojs-backend-${{ matrix.backend }}
+        run: docker compose -f docker/docker-compose.yml logs
+
+      - name: Stop backend
+        if: always()
+        working-directory: ojs-backend-${{ matrix.backend }}
+        run: docker compose -f docker/docker-compose.yml down -v

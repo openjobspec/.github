@@ -1,0 +1,219 @@
+name: Security
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # Monday 04:23 UTC
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # ── CodeQL analysis ─────────────────────────────────
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: go
+            build-mode: autobuild
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+          - language: java-kotlin
+            build-mode: autobuild
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - name: Autobuild
+        if: matrix.build-mode == 'autobuild'
+        uses: github/codeql-action/autobuild@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3
+      - name: Perform analysis
+        uses: github/codeql-action/analyze@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3
+        with:
+          category: /language:${{ matrix.language }}
+
+  # ── Container image scanning ────────────────────────
+  trivy:
+    name: Trivy (${{ matrix.backend }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        backend:
+          - ojs-backend-redis
+          - ojs-backend-postgres
+          - ojs-backend-nats
+          - ojs-backend-kafka
+          - ojs-backend-sqs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - name: Build image
+        run: |
+          docker build \
+            -f ${{ matrix.backend }}/docker/Dockerfile \
+            -t ${{ matrix.backend }}:scan \
+            ${{ matrix.backend }}
+      - name: Run Trivy
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        with:
+          image-ref: ${{ matrix.backend }}:scan
+          format: sarif
+          output: trivy-${{ matrix.backend }}.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3
+        with:
+          sarif_file: trivy-${{ matrix.backend }}.sarif
+          category: trivy-${{ matrix.backend }}
+
+  # ── Go vulnerability check ─────────────────────────
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - ojs-backend-redis
+          - ojs-backend-postgres
+          - ojs-backend-nats
+          - ojs-backend-kafka
+          - ojs-backend-sqs
+          - ojs-backend-lite
+          - ojs-go-sdk
+          - ojs-cli
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.1.4
+      - name: Run govulncheck
+        run: govulncheck ./...
+        working-directory: ${{ matrix.module }}
+
+  # ── npm audit ───────────────────────────────────────
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [ojs-js-sdk, ojs-admin-ui]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 18
+      - name: Install
+        run: npm ci
+        working-directory: ${{ matrix.package }}
+      - name: Audit
+        run: npm audit --audit-level=high
+        working-directory: ${{ matrix.package }}
+
+  # ── pip audit ───────────────────────────────────────
+  pip-audit:
+    name: pip-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install -e ".[dev]"
+        working-directory: ojs-python-sdk
+      - name: Audit
+        run: |
+          pip install pip-audit
+          pip-audit
+        working-directory: ojs-python-sdk
+
+  # ── Ruby bundler-audit ──────────────────────────────
+  bundler-audit:
+    name: bundler-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ruby/setup-ruby@a4effe49ee3ee5b8916cc78e7ec4c4b49f8a1d73 # v1
+        with:
+          ruby-version: "3.2"
+          bundler-cache: true
+          working-directory: ojs-ruby-sdk
+      - name: Audit
+        run: |
+          gem install bundler-audit
+          bundle-audit check --update
+        working-directory: ojs-ruby-sdk
+
+  # ── Rust cargo-audit ───────────────────────────────
+  cargo-audit:
+    name: cargo-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # stable
+      - name: Install cargo-audit
+        run: cargo install cargo-audit
+      - name: Audit
+        run: cargo audit
+        working-directory: ojs-rust-sdk
+
+  # ── SBOM generation for Go modules ─────────────────
+  sbom:
+    name: SBOM (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - examples/full-stack-demo
+          - ojs-backend-kafka
+          - ojs-backend-lite
+          - ojs-backend-nats
+          - ojs-backend-postgres
+          - ojs-backend-redis
+          - ojs-backend-sqs
+          - ojs-cli
+          - ojs-cloud
+          - ojs-cloudevents-bridge
+          - ojs-conformance
+          - ojs-event-bridge
+          - ojs-go-backend-common
+          - ojs-go-sdk
+          - ojs-go-sdk/grpc
+          - ojs-go-sdk/middleware/otel
+          - ojs-k8s-operator
+          - ojs-playground/server
+          - ojs-proto
+          - terraform-provider-ojs
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+      - name: Compute artifact name
+        id: meta
+        run: echo "safe_name=$(echo '${{ matrix.module }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - name: Generate SBOM
+        uses: anchore/sbom-action@e11c554f704a0b820cbf8c51673f6945e0731532 # v0
+        with:
+          path: ${{ matrix.module }}
+          artifact-name: sbom-${{ steps.meta.outputs.safe_name }}
+          output-file: sbom-${{ steps.meta.outputs.safe_name }}.spdx.json

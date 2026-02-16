@@ -1,0 +1,24 @@
+title: "[Idea] "
+labels: ["enhancement", "discussion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share your idea for improving OJS! We love hearing from the community.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's the idea?
+      description: Describe your feature idea or improvement suggestion
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why would this be useful?
+      description: What problem does it solve? Who benefits?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Have you considered other approaches?
