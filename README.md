@@ -2,6 +2,8 @@
 
 Organization-level community health files and shared configuration for the [Open Job Spec](https://github.com/openjobspec) project.
 
+Cross-repository documentation and release orchestration live in [`openjobspec/openjobspec`](https://github.com/openjobspec/openjobspec). This repository owns only organization community defaults and reusable workflows.
+
 ## What is This Repository?
 
 This is the special `.github` repository for the `openjobspec` GitHub organization. Files in this repository are inherited by all repositories in the organization that do not have their own versions.
@@ -71,6 +73,7 @@ Pin reusable workflows to a released tag or full commit SHA. Do not reference a 
 ## Links
 
 - **Organization:** [github.com/openjobspec](https://github.com/openjobspec)
+- **Organization metadata and release train:** [github.com/openjobspec/openjobspec](https://github.com/openjobspec/openjobspec)
 - **Website:** [openjobspec.org](https://openjobspec.org)
 - **Specification:** [github.com/openjobspec/spec](https://github.com/openjobspec/spec)
 - **Discussions:** [github.com/openjobspec/spec/discussions](https://github.com/openjobspec/spec/discussions)
