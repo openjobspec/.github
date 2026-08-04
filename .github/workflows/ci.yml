@@ -1,4 +1,4 @@
-name: CI
+name: Organization Configuration CI
 
 on:
   push:
@@ -10,45 +10,69 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  go:
-    name: Go
-    uses: ./.github/workflows/ci-go.yml
-    with:
-      go-version: "1.22"
-      working-directory: "."
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: ruby/setup-ruby@dffc446db9ba5a0c4446edb5bca1c5c473a806c5 # v1
+        with:
+          ruby-version: "3.2"
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+      - name: Parse workflow YAML
+        run: |
+          ruby -e 'require "yaml"; Dir[".github/workflows/*.{yml,yaml}"].sort.each { |file| YAML.parse_file(file); puts file }'
+      - name: Validate GitHub Actions semantics
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.7
+          "$(go env GOPATH)/bin/actionlint" -color=false .github/workflows/*
+      - name: Verify reusable workflow entry points
+        run: |
+          for workflow in \
+            .github/workflows/ci-dotnet.yml \
+            .github/workflows/ci-go.yml \
+            .github/workflows/ci-java.yml \
+            .github/workflows/ci-node.yml \
+            .github/workflows/ci-php.yml \
+            .github/workflows/ci-python.yml \
+            .github/workflows/ci-ruby.yml \
+            .github/workflows/ci-rust.yml \
+            .github/workflows/codeql.yml \
+            .github/workflows/dependabot-automerge.yml; do
+            grep -q "workflow_call:" "$workflow"
+          done
+      - name: Reject mutable action references
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import sys
 
-  java:
-    name: Java
-    uses: ./.github/workflows/ci-java.yml
-    with:
-      java-version: "21"
-      working-directory: "."
+          uses_pattern = re.compile(r"^\s*(?:-\s*)?uses:\s*['\"]?([^'\"#\s]+)")
+          sha_pattern = re.compile(r"^[0-9a-f]{40}$")
+          failures = []
 
-  node:
-    name: Node.js
-    uses: ./.github/workflows/ci-node.yml
-    with:
-      node-version: "20"
-      working-directory: "."
+          for path in sorted(pathlib.Path(".github/workflows").glob("*.y*ml")):
+              for line_number, line in enumerate(path.read_text().splitlines(), 1):
+                  match = uses_pattern.match(line)
+                  if not match:
+                      continue
+                  target = match.group(1)
+                  if target.startswith(("./", "docker://")):
+                      continue
+                  if "@" not in target or not sha_pattern.fullmatch(target.rsplit("@", 1)[1]):
+                      failures.append(f"{path}:{line_number}: {target}")
 
-  python:
-    name: Python
-    uses: ./.github/workflows/ci-python.yml
-    with:
-      python-version: "3.11"
-      working-directory: "."
-
-  ruby:
-    name: Ruby
-    uses: ./.github/workflows/ci-ruby.yml
-    with:
-      ruby-version: "3.2"
-      working-directory: "."
-
-  rust:
-    name: Rust
-    uses: ./.github/workflows/ci-rust.yml
-    with:
-      rust-version: "stable"
-      working-directory: "."
+          if failures:
+              print("GitHub Actions must be pinned to full commit SHAs:", file=sys.stderr)
+              print("\n".join(failures), file=sys.stderr)
+              sys.exit(1)
+          PY
+      - name: Check whitespace
+        run: git diff --check

@@ -1,0 +1,43 @@
+name: Reusable PHP CI
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: "PHP version"
+        required: false
+        default: "8.2"
+        type: string
+      working-directory:
+        description: "Working directory"
+        required: false
+        default: "."
+        type: string
+      test-command:
+        description: "Command used to run the repository test suite"
+        required: false
+        default: "composer test"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # v2
+        with:
+          php-version: ${{ inputs.php-version }}
+          coverage: none
+      - name: Validate Composer metadata
+        working-directory: ${{ inputs.working-directory }}
+        run: composer validate --strict
+      - name: Install dependencies
+        working-directory: ${{ inputs.working-directory }}
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Test
+        working-directory: ${{ inputs.working-directory }}
+        run: ${{ inputs.test-command }}

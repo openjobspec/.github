@@ -6,7 +6,7 @@ on:
       node-version:
         description: "Node.js version"
         required: false
-        default: "20"
+        default: "18"
         type: string
       working-directory:
         description: "Working directory"

@@ -74,7 +74,7 @@ feat: add batch enqueue support to Python SDK
 fix: correct retry delay calculation for exponential backoff
 docs: update HTTP binding examples
 test: add conformance tests for workflow cancellation
-chore: update CI to Go 1.22
+chore: update CI to Go 1.24
 ```
 
 ## Pull Request Process

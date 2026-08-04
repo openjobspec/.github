@@ -7,7 +7,7 @@ We are thrilled you are interested in contributing. OJS is a universal, language
 ## Before You Start
 
 1. **Read the [Contributing Guide](CONTRIBUTING.md)** for the development workflow, commit conventions, and pull request process.
-2. **Browse the [Architecture Guide](../ARCHITECTURE.md)** to understand how the codebase is organized.
+2. **Browse the [Architecture Guide](https://github.com/openjobspec/openjobspec/blob/main/ARCHITECTURE.md)** to understand how the codebase is organized.
 3. **Set up your local environment** by cloning the repo and running tests in the sub-project you are interested in (see commands in the root [README](../README.md)).
 4. **Check the [Code of Conduct](CODE_OF_CONDUCT.md)** — we are committed to a welcoming, inclusive community.
 
