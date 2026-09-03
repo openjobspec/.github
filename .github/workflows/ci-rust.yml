@@ -6,7 +6,7 @@ on:
       rust-version:
         description: "Rust toolchain"
         required: false
-        default: "stable"
+        default: "1.75.0"
         type: string
       working-directory:
         description: "Working directory"
@@ -15,8 +15,22 @@ on:
         type: string
 
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # master
+        with:
+          toolchain: ${{ inputs.rust-version }}
+          components: rustfmt
+      - name: Format
+        working-directory: ${{ inputs.working-directory }}
+        run: cargo fmt --all -- --check
+
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
       - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # master
@@ -25,10 +39,11 @@ jobs:
           components: clippy
       - name: Clippy
         working-directory: ${{ inputs.working-directory }}
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
       - uses: dtolnay/rust-toolchain@efa25f7f19611383d5b0ccf2d1c8914531636bf9 # master
@@ -36,4 +51,4 @@ jobs:
           toolchain: ${{ inputs.rust-version }}
       - name: Test
         working-directory: ${{ inputs.working-directory }}
-        run: cargo test
+        run: cargo test --locked --all-features
