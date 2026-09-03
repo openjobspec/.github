@@ -19,6 +19,7 @@ There are many ways to contribute to OJS:
 - **Report bugs** — Found an issue? Open a [bug report](https://github.com/openjobspec/.github/issues/new?template=bug_report.yml)
 - **Suggest features** — Have an idea? Submit a [feature request](https://github.com/openjobspec/.github/issues/new?template=feature_request.yml)
 - **Fix issues** — Browse open issues and submit a fix
+- **Tackle a good first issue** — New to OJS? Check the **[Good First Issues Guide](GOOD_FIRST_ISSUES.md)** for curated, newcomer-friendly tasks with mentorship
 - **Build a new SDK or backend** — Implement OJS in a new language or for a new datastore
 - **Write documentation** — Improve guides, examples, or API docs
 - **Improve conformance tests** — Expand test coverage in [ojs-conformance](https://github.com/openjobspec/ojs-conformance)
@@ -54,6 +55,8 @@ Each repository has its own build, test, and lint commands. Check the `README.md
 | Java | `mvn test` | — |
 | Rust | `cargo test` | `cargo clippy` |
 | Ruby | `bundle exec rspec` | — |
+| .NET | `dotnet test` | `dotnet build --warnaserror` |
+| PHP | `php vendor/bin/phpunit` | `php -l src/*.php` |
 
 ## Code Style
 

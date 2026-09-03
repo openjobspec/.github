@@ -1,0 +1,41 @@
+title: "[Q&A] "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for using OJS! Before asking, please check:
+        - [Documentation](https://openjobspec.org)
+        - [Existing discussions](https://github.com/openjobspec/openjobspec/discussions)
+  - type: dropdown
+    id: component
+    attributes:
+      label: Which component?
+      options:
+        - Go SDK
+        - Python SDK
+        - JavaScript/TypeScript SDK
+        - Java SDK
+        - Rust SDK
+        - Ruby SDK
+        - .NET SDK
+        - PHP SDK
+        - Backend (Redis/Postgres/NATS/Kafka/SQS/Lite/AMQP)
+        - CLI
+        - Admin UI
+        - Specification
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Be as specific as possible
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context
+      description: Code snippets, error messages, environment details

@@ -1,0 +1,249 @@
+version: 2
+
+registries: {}
+
+updates:
+  # ── GitHub Actions ────────────────────────────────
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # ── Go backends ───────────────────────────────────
+  - package-ecosystem: gomod
+    directory: /ojs-backend-redis
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-backend-postgres
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-backend-nats
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-backend-kafka
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-backend-sqs
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-backend-lite
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-go-backend-common
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  # ── Go SDK & CLI ──────────────────────────────────
+  - package-ecosystem: gomod
+    directory: /ojs-go-sdk
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-cli
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-conformance
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-cloudevents-bridge
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-cloud
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-event-bridge
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directory: /ojs-k8s-operator
+    schedule:
+      interval: weekly
+    groups:
+      go-deps:
+        patterns: ["*"]
+
+  # ── JavaScript / TypeScript ───────────────────────
+  - package-ecosystem: npm
+    directory: /ojs-js-sdk
+    schedule:
+      interval: weekly
+    groups:
+      npm-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /ojs-admin-ui
+    schedule:
+      interval: weekly
+    groups:
+      npm-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /ojs-json-schema
+    schedule:
+      interval: weekly
+    groups:
+      npm-deps:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    groups:
+      npm-deps:
+        patterns: ["*"]
+
+  # ── Python ────────────────────────────────────────
+  - package-ecosystem: pip
+    directory: /ojs-python-sdk
+    schedule:
+      interval: weekly
+    groups:
+      python-deps:
+        patterns: ["*"]
+
+  # ── Rust ──────────────────────────────────────────
+  - package-ecosystem: cargo
+    directory: /ojs-rust-sdk
+    schedule:
+      interval: weekly
+    groups:
+      rust-deps:
+        patterns: ["*"]
+
+  # ── Ruby ──────────────────────────────────────────
+  - package-ecosystem: bundler
+    directory: /ojs-ruby-sdk
+    schedule:
+      interval: weekly
+    groups:
+      ruby-deps:
+        patterns: ["*"]
+
+  # ── Java (Maven) ──────────────────────────────────
+  - package-ecosystem: maven
+    directory: /ojs-java-sdk
+    schedule:
+      interval: weekly
+    groups:
+      java-deps:
+        patterns: ["*"]
+
+  # ── Docker ────────────────────────────────────────
+  - package-ecosystem: docker
+    directory: /ojs-backend-redis/docker
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /ojs-backend-postgres/docker
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /ojs-backend-nats/docker
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /ojs-backend-kafka/docker
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /ojs-backend-sqs/docker
+    schedule:
+      interval: weekly
+
+  # ── .NET ───────────────────────────────────────────
+  - package-ecosystem: nuget
+    directory: /ojs-dotnet-sdk
+    schedule:
+      interval: weekly
+    groups:
+      dotnet-deps:
+        patterns: ["*"]
+
+  # ── WASM SDK (Rust/Cargo) ──────────────────────────
+  - package-ecosystem: cargo
+    directory: /ojs-wasm-sdk
+    schedule:
+      interval: weekly
+    groups:
+      wasm-deps:
+        patterns: ["*"]
+
+  # ── PHP SDK (Composer) ─────────────────────────────
+  - package-ecosystem: composer
+    directory: /ojs-php-sdk
+    schedule:
+      interval: weekly
+    groups:
+      php-deps:
+        patterns: ["*"]

@@ -1,0 +1,696 @@
+name: Conformance Matrix
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Monday 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      backend:
+        description: "Backend to test (or 'all')"
+        required: false
+        default: all
+        type: choice
+        options:
+          - all
+          - redis
+          - postgres
+          - nats
+          - kafka
+          - sqs
+          - lite
+          - amqp
+
+permissions:
+  contents: read
+
+jobs:
+  # ── Build conformance runner ────────────────────────
+  build-runner:
+    name: Build Runner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-conformance/go.mod
+      - name: Build runner
+        run: go build -o conformance-runner ./runner/http
+        working-directory: ojs-conformance
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: conformance-runner
+          path: ojs-conformance/conformance-runner
+      - name: Build gRPC runner
+        run: go build -o conformance-grpc-runner ./runner/grpc
+        working-directory: ojs-conformance
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: conformance-grpc-runner
+          path: ojs-conformance/conformance-grpc-runner
+
+  # ── Redis conformance ───────────────────────────────
+  conformance-redis:
+    name: "Redis (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'redis'
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-redis/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true REDIS_URL=redis://localhost:6379 ./bin/ojs-server &
+          sleep 3
+        working-directory: ojs-backend-redis
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites -redis redis://localhost:6379
+
+  # ── PostgreSQL conformance ──────────────────────────
+  conformance-postgres:
+    name: "PostgreSQL (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'postgres'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ojs
+          POSTGRES_PASSWORD: ojs
+          POSTGRES_DB: ojs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ojs"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-postgres/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true DATABASE_URL="postgres://ojs:ojs@localhost:5432/ojs?sslmode=disable" ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-postgres
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites
+
+  # ── NATS conformance ────────────────────────────────
+  conformance-nats:
+    name: "NATS (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'nats'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-nats/go.mod
+      - name: Start NATS with JetStream
+        run: |
+          docker run -d --name nats \
+            -p 4222:4222 -p 8222:8222 \
+            nats:latest -js -m 8222
+          sleep 2
+          wget -q --spider http://localhost:8222/healthz
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true NATS_URL=nats://localhost:4222 ./bin/ojs-server &
+          sleep 3
+        working-directory: ojs-backend-nats
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites
+
+  # ── Lite (in-memory) conformance ────────────────────
+  conformance-lite:
+    name: "Lite (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'lite'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-lite/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true ./bin/ojs-server &
+          sleep 2
+        working-directory: ojs-backend-lite
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites
+
+  # ── Kafka conformance ───────────────────────────────
+  conformance-kafka:
+    name: "Kafka (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'kafka'
+    services:
+      kafka:
+        image: bitnami/kafka:3.7
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_CFG_NODE_ID: "0"
+          KAFKA_CFG_PROCESS_ROLES: controller,broker
+          KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+          KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+          KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+          KAFKA_CFG_NUM_PARTITIONS: "6"
+          KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: "1"
+        options: >-
+          --health-cmd "kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-kafka/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true \
+            KAFKA_BROKERS=localhost:9092 \
+            REDIS_URL=redis://localhost:6379 \
+            ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-kafka
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites -redis redis://localhost:6379
+
+  # ── SQS (LocalStack) conformance ────────────────────
+  conformance-sqs:
+    name: "SQS (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'sqs'
+    services:
+      localstack:
+        image: localstack/localstack:3
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: sqs,dynamodb
+          DEFAULT_REGION: us-east-1
+          EAGER_SERVICE_LOADING: "1"
+        options: >-
+          --health-cmd "awslocal sqs list-queues"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-sqs/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true \
+            AWS_REGION=us-east-1 \
+            AWS_ENDPOINT_URL=http://localhost:4566 \
+            AWS_ACCESS_KEY_ID=test \
+            AWS_SECRET_ACCESS_KEY=test \
+            DYNAMODB_TABLE=ojs-jobs \
+            SQS_QUEUE_PREFIX=ojs \
+            SQS_USE_FIFO=false \
+            REDIS_URL=redis://localhost:6379 \
+            ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-sqs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites
+
+  # ── AMQP (RabbitMQ) conformance ──────────────────────
+  conformance-amqp:
+    name: "AMQP (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'amqp'
+    services:
+      rabbitmq:
+        image: rabbitmq:3-management-alpine
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics check_running"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-amqp/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          AMQP_URL=amqp://guest:guest@localhost:5672/ \
+            OJS_ALLOW_INSECURE_NO_AUTH=true \
+            ./bin/ojs-server &
+          sleep 3
+        working-directory: ojs-backend-amqp
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-runner
+      - name: Run conformance
+        run: |
+          chmod +x conformance-runner
+          ./conformance-runner -url http://localhost:8080 -suites ojs-conformance/suites
+
+  # ── gRPC: Redis conformance ──────────────────────────
+  conformance-grpc-redis:
+    name: "gRPC: Redis (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'redis'
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-redis/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true REDIS_URL=redis://localhost:6379 ./bin/ojs-server &
+          sleep 3
+        working-directory: ojs-backend-redis
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites -redis redis://localhost:6379
+
+  # ── gRPC: PostgreSQL conformance ────────────────────
+  conformance-grpc-postgres:
+    name: "gRPC: PostgreSQL (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'postgres'
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ojs
+          POSTGRES_PASSWORD: ojs
+          POSTGRES_DB: ojs
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ojs"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-postgres/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true DATABASE_URL="postgres://ojs:ojs@localhost:5432/ojs?sslmode=disable" ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-postgres
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites
+
+  # ── gRPC: Lite conformance ──────────────────────────
+  conformance-grpc-lite:
+    name: "gRPC: Lite (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'lite'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-lite/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true ./bin/ojs-server &
+          sleep 2
+        working-directory: ojs-backend-lite
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites
+
+  # ── gRPC: NATS conformance ─────────────────────────
+  conformance-grpc-nats:
+    name: "gRPC: NATS (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'nats'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-nats/go.mod
+      - name: Start NATS with JetStream
+        run: |
+          docker run -d --name nats \
+            -p 4222:4222 -p 8222:8222 \
+            nats:latest -js -m 8222
+          sleep 2
+          wget -q --spider http://localhost:8222/healthz
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true NATS_URL=nats://localhost:4222 ./bin/ojs-server &
+          sleep 3
+        working-directory: ojs-backend-nats
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites
+
+  # ── gRPC: Kafka conformance ─────────────────────────
+  conformance-grpc-kafka:
+    name: "gRPC: Kafka (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'kafka'
+    services:
+      kafka:
+        image: bitnami/kafka:3.7
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_CFG_NODE_ID: "0"
+          KAFKA_CFG_PROCESS_ROLES: controller,broker
+          KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 0@kafka:9093
+          KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+          KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+          KAFKA_CFG_NUM_PARTITIONS: "6"
+          KAFKA_CFG_DEFAULT_REPLICATION_FACTOR: "1"
+        options: >-
+          --health-cmd "kafka-topics.sh --bootstrap-server localhost:9092 --list"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-kafka/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true \
+            KAFKA_BROKERS=localhost:9092 \
+            REDIS_URL=redis://localhost:6379 \
+            ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-kafka
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites -redis redis://localhost:6379
+
+  # ── gRPC: SQS conformance ──────────────────────────
+  conformance-grpc-sqs:
+    name: "gRPC: SQS (L0–L4)"
+    needs: build-runner
+    runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'schedule' ||
+      inputs.backend == 'all' ||
+      inputs.backend == 'sqs'
+    services:
+      localstack:
+        image: localstack/localstack:3
+        ports:
+          - 4566:4566
+        env:
+          SERVICES: sqs,dynamodb
+          DEFAULT_REGION: us-east-1
+          EAGER_SERVICE_LOADING: "1"
+        options: >-
+          --health-cmd "awslocal sqs list-queues"
+          --health-interval 5s
+          --health-timeout 10s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version-file: ojs-backend-sqs/go.mod
+      - name: Build & start backend
+        run: |
+          go build -o bin/ojs-server ./cmd/ojs-server
+          # ⚠️ Auth disabled for CI testing only — never use in production
+          OJS_ALLOW_INSECURE_NO_AUTH=true \
+            AWS_REGION=us-east-1 \
+            AWS_ENDPOINT_URL=http://localhost:4566 \
+            AWS_ACCESS_KEY_ID=test \
+            AWS_SECRET_ACCESS_KEY=test \
+            DYNAMODB_TABLE=ojs-jobs \
+            SQS_QUEUE_PREFIX=ojs \
+            SQS_USE_FIFO=false \
+            REDIS_URL=redis://localhost:6379 \
+            ./bin/ojs-server &
+          sleep 5
+        working-directory: ojs-backend-sqs
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: conformance-grpc-runner
+      - name: Run gRPC conformance
+        run: |
+          chmod +x conformance-grpc-runner
+          ./conformance-grpc-runner -url localhost:9090 -suites ojs-conformance/suites
+
+  # ── Summary ──────────────────────────────────────────
+  summary:
+    name: Conformance Summary
+    if: always()
+    needs:
+      - conformance-redis
+      - conformance-postgres
+      - conformance-nats
+      - conformance-kafka
+      - conformance-sqs
+      - conformance-lite
+      - conformance-amqp
+      - conformance-grpc-redis
+      - conformance-grpc-postgres
+      - conformance-grpc-nats
+      - conformance-grpc-kafka
+      - conformance-grpc-sqs
+      - conformance-grpc-lite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect results
+        run: |
+          echo "## Conformance Matrix Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### HTTP Conformance" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Backend | Status |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Redis | ${{ needs.conformance-redis.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| PostgreSQL | ${{ needs.conformance-postgres.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| NATS | ${{ needs.conformance-nats.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Kafka | ${{ needs.conformance-kafka.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| SQS | ${{ needs.conformance-sqs.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Lite | ${{ needs.conformance-lite.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| AMQP | ${{ needs.conformance-amqp.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### gRPC Conformance" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Backend | Status |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---------|--------|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Redis (gRPC) | ${{ needs.conformance-grpc-redis.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| PostgreSQL (gRPC) | ${{ needs.conformance-grpc-postgres.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| NATS (gRPC) | ${{ needs.conformance-grpc-nats.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Kafka (gRPC) | ${{ needs.conformance-grpc-kafka.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| SQS (gRPC) | ${{ needs.conformance-grpc-sqs.result }} |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Lite (gRPC) | ${{ needs.conformance-grpc-lite.result }} |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if any backend failed
+        if: >-
+          needs.conformance-redis.result == 'failure' ||
+          needs.conformance-postgres.result == 'failure' ||
+          needs.conformance-nats.result == 'failure' ||
+          needs.conformance-kafka.result == 'failure' ||
+          needs.conformance-sqs.result == 'failure' ||
+          needs.conformance-lite.result == 'failure' ||
+          needs.conformance-amqp.result == 'failure' ||
+          needs.conformance-grpc-redis.result == 'failure' ||
+          needs.conformance-grpc-postgres.result == 'failure' ||
+          needs.conformance-grpc-nats.result == 'failure' ||
+          needs.conformance-grpc-kafka.result == 'failure' ||
+          needs.conformance-grpc-sqs.result == 'failure' ||
+          needs.conformance-grpc-lite.result == 'failure'
+        run: exit 1

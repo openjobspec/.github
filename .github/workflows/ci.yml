@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go
+    uses: ./.github/workflows/ci-go.yml
+    with:
+      go-version: "1.22"
+      working-directory: "."
+
+  java:
+    name: Java
+    uses: ./.github/workflows/ci-java.yml
+    with:
+      java-version: "21"
+      working-directory: "."
+
+  node:
+    name: Node.js
+    uses: ./.github/workflows/ci-node.yml
+    with:
+      node-version: "20"
+      working-directory: "."
+
+  python:
+    name: Python
+    uses: ./.github/workflows/ci-python.yml
+    with:
+      python-version: "3.11"
+      working-directory: "."
+
+  ruby:
+    name: Ruby
+    uses: ./.github/workflows/ci-ruby.yml
+    with:
+      ruby-version: "3.2"
+      working-directory: "."
+
+  rust:
+    name: Rust
+    uses: ./.github/workflows/ci-rust.yml
+    with:
+      rust-version: "stable"
+      working-directory: "."

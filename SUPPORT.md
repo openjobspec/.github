@@ -23,6 +23,10 @@ For questions, ideas, and general help, use **[GitHub Discussions](https://githu
 - **Show and Tell** — Share your OJS implementations and projects
 - **General** — Anything else related to OJS
 
+## Discord
+
+Join the **[OJS Discord server](https://discord.gg/openjobspec)** for real-time chat with maintainers and the community.
+
 ## Bug Reports
 
 If you have found a bug in any OJS project, please open an issue using our [bug report template](https://github.com/openjobspec/.github/issues/new?template=bug_report.yml). Check existing issues first to avoid duplicates.

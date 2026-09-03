@@ -1,0 +1,103 @@
+name: Auto Label
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  # ── Label PRs based on changed file paths ──────────────────
+  label-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label PR by paths
+        uses: actions/labeler@v5
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          configuration-path: .github/labeler.yml
+          sync-labels: false
+
+  # ── Label issues based on title/body keywords ──────────────
+  label-issue:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label issue by keywords
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const issue = context.payload.issue;
+            const text = `${issue.title} ${issue.body || ''}`.toLowerCase();
+            const labels = [];
+
+            // Backend keywords
+            const backends = {
+              'backend:redis': ['redis'],
+              'backend:postgres': ['postgres', 'postgresql', 'pgx'],
+              'backend:nats': ['nats'],
+              'backend:kafka': ['kafka'],
+              'backend:sqs': ['sqs', 'amazon sqs'],
+              'backend:lite': ['sqlite', 'backend-lite', 'lite backend'],
+            };
+
+            // SDK keywords
+            const sdks = {
+              'sdk:go': ['go sdk', 'go client', 'go worker', 'ojs-go'],
+              'sdk:js': ['js sdk', 'javascript sdk', 'typescript sdk', 'node sdk', 'ojs-js'],
+              'sdk:python': ['python sdk', 'python client', 'asyncio', 'ojs-python'],
+              'sdk:java': ['java sdk', 'java client', 'maven', 'ojs-java'],
+              'sdk:rust': ['rust sdk', 'rust client', 'cargo', 'ojs-rust'],
+              'sdk:ruby': ['ruby sdk', 'ruby client', 'ojs-ruby'],
+              'sdk:wasm': ['wasm sdk', 'webassembly', 'ojs-wasm'],
+            };
+
+            // Component keywords
+            const components = {
+              'spec': ['specification', 'ojs-core', 'core spec', 'rfc '],
+              'conformance': ['conformance', 'compliance', 'test suite'],
+              'cli': ['ojs-cli', 'command line', 'cli tool'],
+              'playground': ['playground'],
+              'admin-ui': ['admin ui', 'admin dashboard', 'admin-ui'],
+              'vscode': ['vscode', 'vs code', 'visual studio code'],
+              'k8s-operator': ['kubernetes', 'k8s', 'operator'],
+              'proto': ['protobuf', 'grpc', 'proto'],
+              'json-schema': ['json schema', 'json-schema', 'validation schema'],
+              'website': ['website', 'docusaurus'],
+              'examples': ['example'],
+              'deploy': ['deploy', 'terraform', 'docker compose'],
+            };
+
+            // Type keywords
+            const types = {
+              'bug': ['bug', 'error', 'crash', 'broken', 'fix', 'regression', 'not working', 'fails'],
+              'enhancement': ['feature', 'enhancement', 'request', 'add support', 'improve', 'proposal'],
+              'documentation': ['docs', 'documentation', 'readme', 'typo'],
+              'question': ['question', 'how to', 'how do'],
+            };
+
+            // Match keywords to labels
+            for (const [label, keywords] of Object.entries({...backends, ...sdks, ...components, ...types})) {
+              if (keywords.some(kw => text.includes(kw))) {
+                labels.push(label);
+              }
+            }
+
+            // Always add needs-triage for new issues
+            labels.push('needs-triage');
+
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: labels,
+              });
+            }

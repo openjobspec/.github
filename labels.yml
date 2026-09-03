@@ -1,0 +1,211 @@
+# Repository label definitions
+# Apply with: https://github.com/marketplace/actions/github-labeler
+# or manually via: gh label create <name> --color <color> --description <desc>
+
+# ═══════════════════════════════════════════════════════════════
+# Backends (blue family)
+# ═══════════════════════════════════════════════════════════════
+- name: "backend:redis"
+  color: "0052CC"
+  description: "Redis backend (ojs-backend-redis)"
+
+- name: "backend:postgres"
+  color: "0747A6"
+  description: "PostgreSQL backend (ojs-backend-postgres)"
+
+- name: "backend:nats"
+  color: "003D99"
+  description: "NATS backend (ojs-backend-nats)"
+
+- name: "backend:kafka"
+  color: "0065FF"
+  description: "Kafka backend (ojs-backend-kafka)"
+
+- name: "backend:sqs"
+  color: "1A75FF"
+  description: "SQS backend (ojs-backend-sqs)"
+
+- name: "backend:lite"
+  color: "4D94FF"
+  description: "Lite/SQLite backend (ojs-backend-lite)"
+
+# ═══════════════════════════════════════════════════════════════
+# SDKs (green family)
+# ═══════════════════════════════════════════════════════════════
+- name: "sdk:go"
+  color: "0E8A16"
+  description: "Go SDK (ojs-go-sdk)"
+
+- name: "sdk:js"
+  color: "1B9E2B"
+  description: "JavaScript/TypeScript SDK (ojs-js-sdk)"
+
+- name: "sdk:python"
+  color: "28B241"
+  description: "Python SDK (ojs-python-sdk)"
+
+- name: "sdk:java"
+  color: "0D7A13"
+  description: "Java SDK (ojs-java-sdk)"
+
+- name: "sdk:rust"
+  color: "35C656"
+  description: "Rust SDK (ojs-rust-sdk)"
+
+- name: "sdk:ruby"
+  color: "42DA6B"
+  description: "Ruby SDK (ojs-ruby-sdk)"
+
+- name: "sdk:wasm"
+  color: "50EE80"
+  description: "WebAssembly SDK (ojs-wasm-sdk)"
+
+# ═══════════════════════════════════════════════════════════════
+# Components (purple family)
+# ═══════════════════════════════════════════════════════════════
+- name: "spec"
+  color: "5319E7"
+  description: "OJS specification documents"
+
+- name: "conformance"
+  color: "6B2CF5"
+  description: "Conformance test suite (ojs-conformance)"
+
+- name: "cli"
+  color: "7C3AFF"
+  description: "CLI tool (ojs-cli)"
+
+- name: "playground"
+  color: "8B4FFF"
+  description: "Interactive playground (ojs-playground)"
+
+- name: "admin-ui"
+  color: "9A63FF"
+  description: "Admin dashboard (ojs-admin-ui)"
+
+- name: "vscode"
+  color: "A978FF"
+  description: "VS Code extension (ojs-vscode)"
+
+- name: "k8s-operator"
+  color: "B88CFF"
+  description: "Kubernetes operator (ojs-k8s-operator)"
+
+# ═══════════════════════════════════════════════════════════════
+# Infrastructure (teal family)
+# ═══════════════════════════════════════════════════════════════
+- name: "proto"
+  color: "006B75"
+  description: "Protobuf/gRPC definitions (ojs-proto)"
+
+- name: "json-schema"
+  color: "008B8B"
+  description: "JSON Schema definitions (ojs-json-schema)"
+
+- name: "website"
+  color: "00AAAA"
+  description: "Documentation website"
+
+- name: "examples"
+  color: "00C4C4"
+  description: "Example projects"
+
+- name: "deploy"
+  color: "00DEDE"
+  description: "Deployment configurations"
+
+- name: "tools"
+  color: "00F5F5"
+  description: "Build and dev tools"
+
+# ═══════════════════════════════════════════════════════════════
+# Cross-cutting
+# ═══════════════════════════════════════════════════════════════
+- name: "ci"
+  color: "E3B341"
+  description: "CI/CD workflows and automation"
+
+- name: "docs"
+  color: "0075CA"
+  description: "Documentation changes"
+
+- name: "dependencies"
+  color: "0366D6"
+  description: "Dependency updates"
+
+# ═══════════════════════════════════════════════════════════════
+# Issue types
+# ═══════════════════════════════════════════════════════════════
+- name: "bug"
+  color: "D73A4A"
+  description: "Something isn't working"
+
+- name: "enhancement"
+  color: "A2EEEF"
+  description: "New feature or improvement"
+
+- name: "documentation"
+  color: "0075CA"
+  description: "Documentation improvements"
+
+- name: "question"
+  color: "D876E3"
+  description: "Further information is requested"
+
+- name: "breaking-change"
+  color: "B60205"
+  description: "Introduces a breaking change"
+
+- name: "performance"
+  color: "FBCA04"
+  description: "Performance improvement"
+
+- name: "security"
+  color: "E11D48"
+  description: "Security-related issue"
+
+# ═══════════════════════════════════════════════════════════════
+# Priority
+# ═══════════════════════════════════════════════════════════════
+- name: "priority:critical"
+  color: "B60205"
+  description: "Critical priority — must fix immediately"
+
+- name: "priority:high"
+  color: "D93F0B"
+  description: "High priority — fix in current milestone"
+
+- name: "priority:medium"
+  color: "FBCA04"
+  description: "Medium priority — plan for upcoming milestone"
+
+- name: "priority:low"
+  color: "C2C2C2"
+  description: "Low priority — nice to have"
+
+# ═══════════════════════════════════════════════════════════════
+# Status / Community
+# ═══════════════════════════════════════════════════════════════
+- name: "good first issue"
+  color: "7057FF"
+  description: "Good for newcomers"
+
+- name: "help wanted"
+  color: "008672"
+  description: "Extra attention is needed"
+
+- name: "needs-triage"
+  color: "FBCA04"
+  description: "Needs triage and categorization"
+
+- name: "duplicate"
+  color: "CFD3D7"
+  description: "This issue or PR already exists"
+
+- name: "wontfix"
+  color: "FFFFFF"
+  description: "This will not be worked on"
+
+- name: "invalid"
+  color: "E4E669"
+  description: "This doesn't seem right"

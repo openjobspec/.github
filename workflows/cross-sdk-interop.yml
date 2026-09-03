@@ -1,0 +1,171 @@
+name: Cross-SDK Interop
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ojs-go-sdk/**
+      - ojs-js-sdk/**
+      - ojs-python-sdk/**
+      - ojs-java-sdk/**
+      - ojs-rust-sdk/**
+      - ojs-ruby-sdk/**
+      - ojs-backend-lite/**
+      - examples/cross-sdk-interop/**
+      - tests/interop/**
+      - tools/check-cross-sdk-interop.py
+  push:
+    branches: [main]
+    paths:
+      - ojs-go-sdk/**
+      - ojs-js-sdk/**
+      - ojs-python-sdk/**
+      - ojs-java-sdk/**
+      - ojs-rust-sdk/**
+      - ojs-ruby-sdk/**
+      - ojs-backend-lite/**
+      - examples/cross-sdk-interop/**
+      - tests/interop/**
+      - tools/check-cross-sdk-interop.py
+
+permissions:
+  contents: read
+
+jobs:
+  scaffold-check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - producer: go
+            consumer: js
+          - producer: js
+            consumer: python
+          - producer: python
+            consumer: go
+          - producer: java
+            consumer: rust
+          - producer: rust
+            consumer: ruby
+          - producer: ruby
+            consumer: java
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+      - name: Run interop contract scaffold check
+        run: |
+          python3 tools/check-cross-sdk-interop.py \
+            --producer "${{ matrix.producer }}" \
+            --consumer "${{ matrix.consumer }}"
+
+  wire-format:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        producer: [go, js, python]
+        consumer: [go, js, python]
+        exclude:
+          - producer: go
+            consumer: go
+          - producer: js
+            consumer: js
+          - producer: python
+            consumer: python
+    env:
+      OJS_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ojs-backend-lite/go.sum
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        if: matrix.producer == 'js' || matrix.consumer == 'js'
+        with:
+          node-version: "18"
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        if: matrix.producer == 'python' || matrix.consumer == 'python'
+        with:
+          python-version: "3.11"
+
+      - name: Build lite backend
+        run: make build
+        working-directory: ojs-backend-lite
+
+      - name: Build JS SDK
+        if: matrix.producer == 'js' || matrix.consumer == 'js'
+        run: cd ojs-js-sdk && npm install && npm run build
+
+      - name: Install JS producer dependencies
+        if: matrix.producer == 'js'
+        run: cd examples/cross-sdk-interop/js-producer && npm install
+
+      - name: Install JS consumer dependencies
+        if: matrix.consumer == 'js'
+        run: cd examples/cross-sdk-interop/js-consumer && npm install
+
+      - name: Install Python SDK
+        if: matrix.producer == 'python' || matrix.consumer == 'python'
+        run: pip install ./ojs-python-sdk
+
+      - name: Start lite backend
+        run: |
+          OJS_ALLOW_INSECURE_NO_AUTH=true ./ojs-backend-lite/bin/ojs-server &
+          # Wait for the server to be ready
+          for i in $(seq 1 30); do
+            if curl -sf "${OJS_URL}/ojs/v1/health" >/dev/null 2>&1; then
+              echo "Server is ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Produce jobs (${{ matrix.producer }})
+        run: |
+          case "${{ matrix.producer }}" in
+            go)     (cd examples/cross-sdk-interop/go-producer && GOWORK=off go run main.go) ;;
+            js)     (cd examples/cross-sdk-interop/js-producer && node produce.mjs) ;;
+            python) (cd examples/cross-sdk-interop/python-producer && python3 produce.py) ;;
+          esac
+
+      - name: Consume jobs (${{ matrix.consumer }})
+        run: |
+          case "${{ matrix.consumer }}" in
+            go)     (cd examples/cross-sdk-interop/go-consumer && GOWORK=off go run main.go) ;;
+            js)     (cd examples/cross-sdk-interop/js-consumer && node consume.mjs) ;;
+            python) (cd examples/cross-sdk-interop/python-consumer && python3 consume.py) ;;
+          esac
+
+  wire-format-interop:
+    runs-on: ubuntu-latest
+    env:
+      OJS_URL: http://localhost:8080
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5
+        with:
+          go-version: "1.24"
+          cache-dependency-path: ojs-backend-lite/go.sum
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "18"
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.11"
+
+      - name: Build lite backend
+        run: make build
+        working-directory: ojs-backend-lite
+
+      - name: Run interop test suite
+        run: tests/interop/run-interop.sh --start-server

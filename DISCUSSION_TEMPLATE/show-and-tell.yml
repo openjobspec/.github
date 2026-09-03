@@ -1,0 +1,24 @@
+title: "[Show & Tell] "
+labels: ["show-and-tell"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Built something with OJS? Share it here! We'd love to see what the community is building.
+  - type: textarea
+    id: project
+    attributes:
+      label: What did you build?
+      description: Tell us about your project
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: Which SDK, backend, and deployment setup did you use?
+  - type: textarea
+    id: links
+    attributes:
+      label: Links
+      description: Repository, blog post, demo URL, screenshots
